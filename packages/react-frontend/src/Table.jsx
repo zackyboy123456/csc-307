@@ -6,7 +6,7 @@ function TableHeader() {
       <tr>
         <th>Name</th>
         <th>Job</th>
-        <th>ID</th>
+        <th>Id</th>
       </tr>
     </thead>
   );
