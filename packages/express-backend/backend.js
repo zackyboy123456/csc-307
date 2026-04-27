@@ -109,7 +109,7 @@ app.post("/users", (req, res) => {
 
   res.status(201).send(newUser);
 });
-
+23
 app.delete("/users/:id", (req, res) => {
   const id = req.params.id;
   const index = users.users_list.findIndex((user) => user.id === id);
