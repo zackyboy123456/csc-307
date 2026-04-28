@@ -1,124 +1,142 @@
 import express from "express";
 import cors from "cors";
+import mongoose from "mongoose";
 
 const app = express();
 const port = 8000;
 
 app.use(cors());
-
 app.use(express.json());
 
-const users = {
-  users_list: [
-    {
-      id: "xyz789",
-      name: "Charlie",
-      job: "Janitor",
+const UserSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
     },
-    {
-      id: "abc123",
-      name: "Mac",
-      job: "Bouncer",
+    job: {
+      type: String,
+      required: true,
+      trim: true,
+      validate(value) {
+        if (value.length < 2) {
+          throw new Error("Invalid job, must be at least 2 characters.");
+        }
+      },
     },
-    {
-      id: "ppp222",
-      name: "Mac",
-      job: "Professor",
-    },
-    {
-      id: "yat999",
-      name: "Dee",
-      job: "Aspiring actress",
-    },
-    {
-      id: "zap555",
-      name: "Dennis",
-      job: "Bartender",
-    },
-  ],
-};
+  },
+  { collection: "users_list" }
+);
 
-const findUserByName = (name) => {
-  return users.users_list.filter((user) => user.name === name);
-};
+const userModel = mongoose.model("User", UserSchema);
 
-const findUserByNameAndJob = (name, job) => {
-  return users.users_list.filter(
-    (user) => user.name === name && user.job === job
-  );
-};
+mongoose.set("debug", true);
 
-const findUserById = (id) => {
-  return users.users_list.find((user) => user.id === id);
-};
+mongoose
+  .connect("mongodb://localhost:27017/users")
+  .then(() => console.log("Connected to MongoDB"))
+  .catch((error) => console.log(error));
 
-const addUser = (user) => {
-  users.users_list.push(user);
-  return user;
-};
+function getUsers(name, job) {
+  let promise;
 
-const deleteUserById = (id) => {
-  const index = users.users_list.findIndex((user) => user.id === id);
-
-  if (index === -1) {
-    return false;
+  if (name === undefined && job === undefined) {
+    promise = userModel.find();
+  } else if (name && !job) {
+    promise = findUserByName(name);
+  } else if (job && !name) {
+    promise = findUserByJob(job);
+  } else if (name && job) {
+    promise = findUserByNameAndJob(name, job);
   }
 
-  users.users_list.splice(index, 1);
-  return true;
-};
+  return promise;
+}
+
+function findUserById(_id) {
+  return userModel.findById(_id);
+}
+
+function addUser(user) {
+  const userToAdd = new userModel(user);
+  return userToAdd.save();
+}
+
+function findUserByName(name) {
+  return userModel.find({ name: name });
+}
+
+function findUserByJob(job) {
+  return userModel.find({ job: job });
+}
+
+function findUserByNameAndJob(name, job) {
+  return userModel.find({ name: name, job: job });
+}
+
+function deleteUserById(id) {
+  return userModel.findByIdAndDelete(id);
+}
 
 app.get("/", (req, res) => {
   res.send("Hello World!");
 });
 
-app.get("/users", (req, res) => {
-  const name = req.query.name;
-  const job = req.query.job;
+app.get("/users", async (req, res) => {
+  try {
+    const name = req.query.name;
+    const job = req.query.job;
 
-  if (name !== undefined && job !== undefined) {
-    const result = findUserByNameAndJob(name, job);
+    const result = await getUsers(name, job);
     res.send({ users_list: result });
-  } else if (name !== undefined) {
-    const result = findUserByName(name);
-    res.send({ users_list: result });
-  } else {
-    res.send(users);
+  } catch (error) {
+    res.status(500).send(error.message);
   }
 });
 
-app.get("/users/:id", (req, res) => {
-  const id = req.params.id;
-  const result = findUserById(id);
+app.get("/users/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const result = await findUserById(id);
 
-  if (result === undefined) {
-    res.status(404).send("Resource not found.");
-  } else {
-    res.send(result);
+    if (result === null) {
+      res.status(404).send("Resource not found.");
+    } else {
+      res.send(result);
+    }
+  } catch (error) {
+    res.status(500).send(error.message);
   }
 });
 
-app.post("/users", (req, res) => {
-  const userToAdd = req.body;
-  const newUser ={
-    id: Math.floor(Math.random() * 1000000).toString(),
-    name: userToAdd.name,
-    job: userToAdd.job,
+app.post("/users", async (req, res) => {
+  try {
+    const userToAdd = req.body;
+    const newUser = {
+      name: userToAdd.name,
+      job: userToAdd.job,
+    };
+
+    const savedUser = await addUser(newUser);
+    res.status(201).send(savedUser);
+  } catch (error) {
+    res.status(400).send(error.message);
   }
-  addUser(newUser);
-
-  res.status(201).send(newUser);
 });
-23
-app.delete("/users/:id", (req, res) => {
-  const id = req.params.id;
-  const index = users.users_list.findIndex((user) => user.id === id);
 
-  if (index === -1) {
-    res.status(404).send("Resource not found.");
-  } else {
-    users.users_list.splice(index, 1);
-    res.send();
+app.delete("/users/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const deletedUser = await deleteUserById(id);
+
+    if (!deletedUser) {
+      res.status(404).send("Resource not found.");
+    } else {
+      res.send();
+    }
+  } catch (error) {
+    res.status(500).send(error.message);
   }
 });
 
